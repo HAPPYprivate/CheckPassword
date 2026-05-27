@@ -12,119 +12,153 @@ button{background:#238636;border:none;color:white;padding:8px 14px;border-radius
 button:hover{background:#2ea043}
 #container{max-width:1000px;margin:auto;padding:20px}
 .card{background:#161b22;border:1px solid #30363d;border-radius:10px;padding:14px;margin-bottom:14px}
-.card-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+.card-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;gap:10px}
 .filename{font-weight:bold;color:#58a6ff}
 .time{font-size:12px;color:#8b949e}
 .text{white-space:pre-wrap;background:#0d1117;border-radius:6px;padding:10px;margin-top:8px;max-height:200px;overflow:auto}
 .copy-btn{background:#30363d;padding:4px 8px;font-size:12px;border-radius:6px}
 .copy-btn:hover{background:#484f58}
+.delete-btn{background:#da3633;padding:4px 8px;font-size:12px;border-radius:6px;margin-left:6px}
+.delete-btn:hover{background:#f85149}
+.action-row{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
 #status{font-size:12px;color:#8b949e;padding:6px 20px}
 </style>
 </head>
 <body>
 
 <header>
-<h1>Firebase Logs Viewer</h1>
-<div>
-<button onclick="loadLogs()">Reset / Reload</button>
-</div>
+  <h1>Firebase Logs Viewer</h1>
+  <div>
+    <button onclick="loadLogs()">Reset / Reload</button>
+  </div>
 </header>
 
 <div id="status">Loading...</div>
-
 <div id="container"></div>
 
 <script>
-
-const FIREBASE_URL = "https://savepassword-a1933-default-rtdb.asia-southeast1.firebasedatabase.app/logs.json";
+const FIREBASE_BASE = "https://savepassword-a1933-default-rtdb.asia-southeast1.firebasedatabase.app/logs";
 
 const container = document.getElementById("container");
 const statusText = document.getElementById("status");
 
-async function loadLogs(){
+async function loadLogs() {
+  container.innerHTML = "";
+  statusText.textContent = "Loading from Firebase...";
 
-container.innerHTML="";
-statusText.textContent="Loading from Firebase...";
+  try {
+    const res = await fetch(FIREBASE_BASE + ".json");
+    const data = await res.json();
 
-try{
+    if (!data) {
+      statusText.textContent = "No logs found.";
+      return;
+    }
 
-const res = await fetch(FIREBASE_URL);
-const data = await res.json();
+    const entries = Object.entries(data).sort((a, b) => {
+      const t1 = new Date(a[1].Time || 0).getTime();
+      const t2 = new Date(b[1].Time || 0).getTime();
+      return t2 - t1;
+    });
 
-if(!data){
-statusText.textContent="No logs found.";
-return;
+    statusText.textContent = `Loaded ${entries.length} logs`;
+
+    for (const [name, info] of entries) {
+      const card = document.createElement("div");
+      card.className = "card";
+
+      const header = document.createElement("div");
+      header.className = "card-header";
+
+      const left = document.createElement("div");
+
+      const filename = document.createElement("div");
+      filename.className = "filename";
+      filename.textContent = name;
+
+      const time = document.createElement("div");
+      time.className = "time";
+      time.textContent = info.Time || "";
+
+      left.appendChild(filename);
+      left.appendChild(time);
+
+      const right = document.createElement("div");
+
+      const copyName = document.createElement("button");
+      copyName.className = "copy-btn";
+      copyName.textContent = "Copy name";
+      copyName.onclick = () => copyText(name);
+
+      const deleteBtn = document.createElement("button");
+      deleteBtn.className = "delete-btn";
+      deleteBtn.textContent = "Delete";
+      deleteBtn.onclick = () => deleteLog(name, card, deleteBtn);
+
+      right.appendChild(copyName);
+      right.appendChild(deleteBtn);
+
+      header.appendChild(left);
+      header.appendChild(right);
+
+      const text = document.createElement("div");
+      text.className = "text";
+      text.textContent = info.Text || "";
+
+      const actionRow = document.createElement("div");
+      actionRow.className = "action-row";
+
+      const copyTextBtn = document.createElement("button");
+      copyTextBtn.className = "copy-btn";
+      copyTextBtn.textContent = "Copy text";
+      copyTextBtn.onclick = () => copyText(info.Text || "");
+
+      actionRow.appendChild(copyTextBtn);
+
+      card.appendChild(header);
+      card.appendChild(text);
+      card.appendChild(actionRow);
+
+      container.appendChild(card);
+    }
+  } catch (e) {
+    statusText.textContent = "Error loading Firebase data";
+    console.error(e);
+  }
 }
 
-const entries = Object.entries(data)
-.sort((a,b)=>{
-const t1 = new Date(a[1].Time||0).getTime();
-const t2 = new Date(b[1].Time||0).getTime();
-return t2 - t1;
-});
+async function deleteLog(name, card, button) {
+  const ok = confirm(`Delete file "${name}"?`);
+  if (!ok) return;
 
-statusText.textContent = `Loaded ${entries.length} logs`;
+  button.disabled = true;
+  button.textContent = "Deleting...";
 
-for(const [name,info] of entries){
+  try {
+    const url = `${FIREBASE_BASE}/${encodeURIComponent(name)}.json`;
+    const res = await fetch(url, {
+      method: "DELETE"
+    });
 
-const card = document.createElement("div");
-card.className="card";
+    if (!res.ok) {
+      throw new Error("Delete failed");
+    }
 
-const header = document.createElement("div");
-header.className="card-header";
-
-const left = document.createElement("div");
-
-const filename = document.createElement("div");
-filename.className="filename";
-filename.textContent=name;
-
-const time = document.createElement("div");
-time.className="time";
-time.textContent=info.Time || "";
-
-left.appendChild(filename);
-left.appendChild(time);
-
-const copyName = document.createElement("button");
-copyName.className="copy-btn";
-copyName.textContent="Copy name";
-copyName.onclick=()=>copyText(name);
-
-header.appendChild(left);
-header.appendChild(copyName);
-
-const text = document.createElement("div");
-text.className="text";
-text.textContent=info.Text || "";
-
-const copyTextBtn = document.createElement("button");
-copyTextBtn.className="copy-btn";
-copyTextBtn.textContent="Copy text";
-copyTextBtn.style.marginTop="6px";
-copyTextBtn.onclick=()=>copyText(info.Text || "");
-
-card.appendChild(header);
-card.appendChild(text);
-card.appendChild(copyTextBtn);
-
-container.appendChild(card);
+    card.remove();
+    statusText.textContent = `Deleted: ${name}`;
+  } catch (e) {
+    console.error(e);
+    alert("Delete failed.");
+    button.disabled = false;
+    button.textContent = "Delete";
+  }
 }
 
-}catch(e){
-statusText.textContent="Error loading Firebase data";
-console.error(e);
-}
-}
-
-function copyText(text){
-
-navigator.clipboard.writeText(text);
-
+function copyText(text) {
+  navigator.clipboard.writeText(text);
 }
 
 loadLogs();
-
 </script>
 
 </body>
